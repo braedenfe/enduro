@@ -296,7 +296,8 @@
     'o-tee':                  'In stock \u00b7 ships in 1\u20132 business days',
     'enduro-tee':             'In stock \u00b7 ships in 1\u20132 business days',
     'merino-bandeau':         'In stock \u00b7 ships in 1\u20132 business days',
-    'merino-micro-short':     'In stock \u00b7 ships in 1\u20132 business days'
+    'merino-micro-short':     'In stock \u00b7 ships in 1\u20132 business days',
+    'cotton-long-run-tee':    'In stock \u00b7 ships in 1\u20132 business days'
   };
   const SHIP_TIME_DEFAULT = 'Ships within 2 weeks';
   window.EC_SHIP_TIME = SHIP_TIME;
@@ -574,7 +575,7 @@
      Products that stop selling at zero in Shopify show a size as sold out once
      Shopify reports it unavailable. Pre-order products keep selling at zero,
      so they never trip this. Add a product key here when it moves to stock. */
-  const STOCK_HELD = ['merino-long-run-sock', 'o-tee', 'enduro-tee', 'merino-bandeau', 'merino-micro-short', 'cotton-short-mens', 'o-cotton-short-mens', 'merino-short-mens', 'o-merino-short-mens'];
+  const STOCK_HELD = ['merino-long-run-sock', 'o-tee', 'enduro-tee', 'merino-bandeau', 'merino-micro-short', 'cotton-short-mens', 'o-cotton-short-mens', 'merino-short-mens', 'o-merino-short-mens', 'cotton-long-run-tee'];
   (function () {
     if (typeof PAGE === 'undefined' || !PAGE || STOCK_HELD.indexOf(PAGE.key) < 0) return;
     const colourEl = document.getElementById('sel-colour');
