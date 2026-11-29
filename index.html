@@ -1054,8 +1054,8 @@ footer{background:var(--ink);padding:64px 32px 36px;border-top:1px solid var(--l
 
   /* ───────── QUICK ADD ───────── */
   var QA = window.__ecQA = {
-    'cotton-long-run-tee': { price:'$100', sizes:['S','M','L','XL'] },
-    'merino-short-mens':   { price:'$150', sizes:['S','M','L','XL'] },
+    'cotton-long-run-tee': { price:'$100', sizes:['S','M','L','XL'], inStock:true },
+    'merino-short-mens':   { price:'$150', sizes:['S','M','L','XL'], inStock:true },
     'merino-short-womens': { price:'$150', sizes:['XS','S','M','L','XL'] },
     'cotton-short-womens': { price:'$100', sizes:['XS','S','M','L','XL'] },
     'wool-long-run-tee':   { price:'$120', sizes:['S','M','L','XL'],
@@ -1097,7 +1097,7 @@ footer{background:var(--ink);padding:64px 32px 36px;border-top:1px solid var(--l
     function sync(){
       var ready = !!selSize();
       addBtn.classList.toggle('ready', ready);
-      addBtn.textContent = ready ? ('Pre-order \u00b7 ' + p.price) : 'Select a size';
+      addBtn.textContent = ready ? ((p.inStock ? 'Add \u00b7 ' : 'Pre-order \u00b7 ') + p.price) : 'Select a size';
     }
     panel.addEventListener('click', function(e){
       e.preventDefault(); e.stopPropagation();
@@ -1410,6 +1410,6 @@ function toggleMenu(){
   document.body.style.overflow = isOpen ? 'hidden' : '';
 }
 </script>
-<script src="assets/js/shopify-cart.js?v=20261127"></script>
+<script src="assets/js/shopify-cart.js?v=20261129"></script>
 </body>
 </html>
