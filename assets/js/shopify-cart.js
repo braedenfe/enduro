@@ -587,9 +587,9 @@
         const v = pickVariant(list, btn.textContent.trim(), colour);
         if (v && !v.available) {
           btn.classList.add('sold-out'); btn.classList.remove('active');
-          btn.setAttribute('aria-disabled', 'true'); btn.title = 'Sold out';
+          btn.setAttribute('aria-label', btn.textContent.trim() + ', sold out. Tap to be notified when it is back'); btn.title = 'Sold out';
         } else {
-          btn.classList.remove('sold-out'); btn.removeAttribute('aria-disabled');
+          btn.classList.remove('sold-out'); btn.removeAttribute('aria-disabled'); btn.removeAttribute('aria-label');
           if (btn.title === 'Sold out') btn.title = '';
           open++;
         }
@@ -610,92 +610,104 @@
     }).catch(() => {});
   })();
 
-  /* ---------- back in stock: tap a sold-out size to get an email ----------
-     Sold-out size buttons stay tappable. Tapping one opens a small email form
-     under the sizes, which creates a Klaviyo back-in-stock subscription for
-     that exact variant. Klaviyo's live "Back in stock (brand)" flow (WZ5qK8)
-     sends the email once Shopify shows the variant available again. */
+  /* ---------- back in stock on every stock-held product page ----------
+     The Bandeau and Micro Short pages carry their own panel (#bis). Every other
+     stock-held page gets the same panel added here: tapping a sold-out size
+     opens it, and the email creates a Klaviyo back-in-stock subscription for
+     that exact variant. The live "Back in stock (brand)" flow (WZ5qK8) emails
+     once Shopify shows the variant available again. If the variant lookup
+     fails, a "Back in Stock Requested" event is logged so no request is lost. */
   (function () {
     if (typeof PAGE === 'undefined' || !PAGE || STOCK_HELD.indexOf(PAGE.key) < 0) return;
+    if (document.getElementById('bis')) return;
     const row = document.getElementById('size-row') || document.querySelector('.size-row');
     if (!row) return;
     const css = document.createElement('style');
     css.textContent =
       '.size-btn.sold-out{cursor:pointer}' +
-      '.size-btn.sold-out.bis-on{opacity:.7;border-color:var(--forest,#1F3D35)}' +
-      '.bis-hint{margin-top:10px;font-family:var(--cond,sans-serif);font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(14,21,18,.45)}' +
-      '.bis{margin-top:14px;padding:18px;border:1px solid var(--line-dark,rgba(14,21,18,.12));border-radius:18px;background:var(--white,#fff)}' +
-      '.bis p{margin:0 0 12px;font-size:.88rem;font-weight:300;line-height:1.5;color:var(--ink,#0E1512)}' +
-      '.bis form{display:flex;border:1px solid var(--line-dark,rgba(14,21,18,.12));border-radius:99px;overflow:hidden;background:var(--white,#fff)}' +
-      '.bis input{flex:1;min-width:0;border:none;outline:none;padding:13px 18px;font-family:var(--sans,sans-serif);font-size:16px;background:transparent}' +
-      '.bis button{border:none;padding:0 20px;background:var(--forest,#1F3D35);color:var(--bone,#F5F2EC);font-family:var(--cond,sans-serif);font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;cursor:pointer}' +
-      '.bis button:disabled{opacity:.6;cursor:default}' +
-      '.bis-msg{margin-top:10px;font-size:.84rem;font-weight:300;color:var(--forest,#1F3D35);min-height:1.2em}' +
-      '.bis-msg.err{color:#8C3B2E}';
+      '.size-btn.sold-out.asking{border-color:var(--ink);color:var(--ink)}' +
+      '.bis{margin-top:12px;padding:14px;border:1px solid var(--line-dark);border-radius:14px;background:rgba(14,21,18,0.02)}' +
+      '.bis[hidden]{display:none}' +
+      '.bis-h{font-family:var(--cond);font-size:0.74rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--ink);margin:0 0 4px}' +
+      '.bis-p{font-size:0.82rem;color:rgba(14,21,18,0.6);margin:0 0 12px;line-height:1.45}' +
+      '.bis-row{display:flex;gap:8px;flex-wrap:wrap}' +
+      '.bis-row input{flex:1 1 190px;min-width:0;padding:11px 14px;border-radius:99px;border:1px solid var(--line-dark);background:#fff;font-family:var(--sans);font-size:16px;color:var(--ink)}' +
+      '.bis-row button{padding:11px 20px;border-radius:99px;border:1px solid var(--forest);background:var(--forest);color:var(--bone);font-family:var(--cond);font-size:0.76rem;letter-spacing:0.18em;text-transform:uppercase;cursor:pointer}' +
+      '.bis-row button:disabled{opacity:0.6;cursor:default}' +
+      '.bis-msg{margin-top:9px;font-size:0.82rem;color:rgba(14,21,18,0.6)}' +
+      '.bis-msg.err{color:#8C2E2E}';
     document.head.appendChild(css);
 
-    const hint = document.createElement('p');
-    hint.className = 'bis-hint'; hint.hidden = true;
-    hint.textContent = 'Sold out sizes: tap to be notified';
-    row.insertAdjacentElement('afterend', hint);
-
     const panel = document.createElement('div');
-    panel.className = 'bis'; panel.hidden = true;
-    panel.innerHTML = '<p class="bis-text"></p>' +
-      '<form novalidate><input type="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>' +
-      '<button type="submit">Notify me</button></form><div class="bis-msg" role="status"></div>';
-    hint.insertAdjacentElement('afterend', panel);
-    const text = panel.querySelector('.bis-text'), form = panel.querySelector('form');
-    const input = panel.querySelector('input'), btn = panel.querySelector('button'), msg = panel.querySelector('.bis-msg');
-    let size = null;
+    panel.className = 'bis'; panel.id = 'bis'; panel.hidden = true;
+    panel.innerHTML = '<p class="bis-h"></p>' +
+      '<p class="bis-p">Leave your email and we\u2019ll let you know the moment it\u2019s back. No other messages.</p>' +
+      '<div class="bis-row"><input type="email" placeholder="you@example.com" autocomplete="email" inputmode="email" aria-label="Email address">' +
+      '<button type="button">Notify me</button></div><p class="bis-msg" role="status"></p>';
+    row.insertAdjacentElement('afterend', panel);
+    const head = panel.querySelector('.bis-h'), input = panel.querySelector('input');
+    const btn = panel.querySelector('button'), msg = panel.querySelector('.bis-msg');
 
-    /* show the hint whenever any size is sold out (sizes refresh after the stock check and on colour change) */
-    const refreshHint = () => { hint.hidden = !row.querySelector('.size-btn.sold-out'); };
-    if ('MutationObserver' in window) new MutationObserver(refreshHint).observe(row, { subtree: true, attributes: true, attributeFilter: ['class'] });
-    refreshHint();
-
-    const close = () => { panel.hidden = true; size = null; row.querySelectorAll('.bis-on').forEach(b => b.classList.remove('bis-on')); };
-    row.addEventListener('click', (e) => {
-      const b = e.target.closest('.size-btn');
-      if (!b) return;
-      if (!b.classList.contains('sold-out')) { close(); return; }
-      if (size === b.textContent.trim() && !panel.hidden) { close(); return; }
+    const close = () => { panel.hidden = true; row.querySelectorAll('.asking').forEach(b => b.classList.remove('asking')); };
+    const open = (b) => {
+      const size = b.textContent.trim();
+      /* asking about a sold-out size clears any earlier pick, so the add to
+         cart button and the size label never disagree with the panel */
+      row.querySelectorAll('.size-btn.active').forEach(x => x.classList.remove('active'));
+      const lbl = document.getElementById('sel-size'); if (lbl) lbl.innerHTML = '&mdash;';
       close();
-      size = b.textContent.trim();
-      b.classList.add('bis-on');
-      text.textContent = 'Size ' + size + ' is sold out. Leave your email and we’ll let you know when it’s back.';
+      b.classList.add('asking');
+      panel.dataset.size = size;
+      head.textContent = 'Size ' + size + ' \u00b7 Sold out';
       msg.textContent = ''; msg.classList.remove('err');
       btn.disabled = false; btn.textContent = 'Notify me';
       panel.hidden = false;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    row.addEventListener('click', (e) => {
+      const b = e.target.closest('.size-btn');
+      if (!b) return;
+      if (b.classList.contains('sold-out')) open(b); else close();
     });
 
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = input.value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = 'Please enter a valid email address.'; msg.classList.add('err'); return; }
-      msg.textContent = ''; msg.classList.remove('err');
-      btn.disabled = true; btn.textContent = 'Saving';
+    const KL = 'https://a.klaviyo.com/client/', CO = '?company_id=VMZvez';
+    const post = (path, body) => fetch(KL + path + CO, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/vnd.api+json', 'revision': '2024-10-15' },
+      body: JSON.stringify(body)
+    }).then(res => { if (!(res.ok || res.status === 202)) throw new Error('kl ' + res.status); });
+
+    const submit = async () => {
+      const email = (input.value || '').trim();
+      const size = panel.dataset.size;
+      const colour = ((document.getElementById('sel-colour') || {}).textContent || '').trim();
+      msg.classList.remove('err');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Please enter a valid email address.'; msg.classList.add('err'); return; }
+      btn.disabled = true; btn.textContent = 'Sending\u2026';
+      const profile = { data: { type: 'profile', attributes: { email: email } } };
       try {
-        const list = await resolveVariants(PAGE.key);
-        const colourEl = document.getElementById('sel-colour');
-        const v = list && pickVariant(list, size, colourEl ? colourEl.textContent.trim() : null);
-        if (!v) throw new Error('no variant');
-        const variantId = String(v.id).split('/').pop();
-        const res = await fetch('https://a.klaviyo.com/client/back-in-stock-subscriptions/?company_id=VMZvez', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/vnd.api+json', 'accept': 'application/vnd.api+json', 'revision': '2024-10-15' },
-          body: JSON.stringify({ data: { type: 'back-in-stock-subscription',
-            attributes: { profile: { data: { type: 'profile', attributes: { email: email } } }, channels: ['EMAIL'] },
-            relationships: { variant: { data: { type: 'catalog-variant', id: '$shopify:::$default:::' + variantId } } } } })
-        });
-        if (!res.ok && res.status !== 202) throw new Error('status ' + res.status);
-        msg.textContent = 'Done. We’ll email you when ' + size + ' is back.';
-        btn.textContent = 'Saved'; form.reset();
-      } catch (err) {
+        try {
+          const list = await resolveVariants(PAGE.key);
+          const v = list && pickVariant(list, size, colour);
+          if (!v) throw new Error('no variant');
+          await post('back-in-stock-subscriptions/', { data: { type: 'back-in-stock-subscription',
+            attributes: { channels: ['EMAIL'], profile: profile },
+            relationships: { variant: { data: { type: 'catalog-variant', id: '$shopify:::$default:::' + String(v.id).split('/').pop() } } } } });
+        } catch (e) {
+          await post('events/', { data: { type: 'event', attributes: {
+            properties: { ProductName: PAGE.klName, ProductKey: PAGE.key, Size: size, Colour: colour, URL: location.href },
+            metric: { data: { type: 'metric', attributes: { name: 'Back in Stock Requested' } } },
+            profile: profile } } });
+        }
+        msg.textContent = 'Thanks. We\u2019ll email you when size ' + size + ' is back.';
+        btn.textContent = 'Done'; input.value = '';
+      } catch (e) {
         msg.textContent = 'Something went wrong. Please try again.'; msg.classList.add('err');
         btn.disabled = false; btn.textContent = 'Notify me';
       }
-    });
+    };
+    btn.addEventListener('click', submit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
   })();
 
   async function resolveVariants(key) {
@@ -2520,5 +2532,81 @@
     if (!id) return;
     try { const cart = await getCart(id); if (cart) refresh(cart); else localStorage.removeItem(CART_KEY); }
     catch (e) { localStorage.removeItem(CART_KEY); }
+  })();
+  /* ---------- Christmas delivery banner (shop and product pages) ----------
+     A thin glass strip fixed under the header that rotates short messages.
+     The messages follow the Sydney date, so the wording changes on its own:
+       to 17 Dec   standard and Express order-by dates
+       18-21 Dec   Express only
+       22-26 Dec   orders may arrive after Christmas
+       from 27 Dec the strip no longer shows
+     Order-by dates sit a few days ahead of Australia Post's metro cut-offs
+     from NSW (Parcel Post Mon 21 Dec, WA Fri 18, NT Wed 16; Express Wed 23 Dec,
+     WA and NT Tue 22) to allow for the
+     1-2 business day dispatch. Edit XMAS below to change them. */
+  (function () {
+    const path = location.pathname;
+    if (!/\/pages\/product-|\/shop(\.html)?\/?$/.test(path)) return;
+    const XMAS = { standard: '2026-12-17', express: '2026-12-21', late: '2026-12-26' };
+    let today;
+    try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+    catch (e) { today = new Date().toISOString().slice(0, 10); }
+    let msgs;
+    if (today <= XMAS.standard) msgs = [
+      'Christmas delivery \u00b7 Order by 17 December',
+      'Express Post \u00b7 Order by 21 December',
+      'Western Australia \u00b7 Order by 15 December',
+      'Northern Territory \u00b7 Order by 14 December',
+      'Free AUS shipping over $150'];
+    else if (today <= XMAS.express) msgs = [
+      'Christmas delivery \u00b7 Express only, order by 21 December',
+      'Free express shipping over $200',
+      '30 day free returns'];
+    else if (today <= XMAS.late) msgs = [
+      'Orders placed now may arrive after Christmas',
+      'Free AUS shipping over $150',
+      '30 day free returns'];
+    else return;
+
+    const nav = document.getElementById('nav');
+    const css = document.createElement('style');
+    css.textContent =
+      '.ec-ann{position:fixed;left:0;right:0;z-index:99;height:34px;display:flex;align-items:center;justify-content:center;overflow:hidden;' +
+        'background:linear-gradient(180deg,rgba(255,255,255,0.42),rgba(245,242,236,0.22));' +
+        '-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);' +
+        'border-bottom:1px solid rgba(255,255,255,0.55);' +
+        'box-shadow:inset 0 1px 0 rgba(255,255,255,0.7),inset 0 -1px 0 rgba(14,21,18,0.05),0 6px 18px rgba(14,21,18,0.06)}' +
+      '.ec-ann-t{font-family:var(--cond,sans-serif);font-size:0.72rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--ink,#0E1512);' +
+        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 32px);text-align:center;transition:opacity .5s ease,transform .5s ease}' +
+      '.ec-ann-t.out{opacity:0;transform:translateY(6px)}' +
+      '.ec-ann-sp{height:34px}' +
+      '@media(max-width:600px){.ec-ann{height:30px}.ec-ann-sp{height:30px}.ec-ann-t{font-size:0.66rem;letter-spacing:0.14em}}' +
+      '@media(prefers-reduced-motion:reduce){.ec-ann-t{transition:none;transform:none}}';
+    document.head.appendChild(css);
+
+    const bar = document.createElement('div');
+    bar.className = 'ec-ann'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Delivery information');
+    const t = document.createElement('span'); t.className = 'ec-ann-t'; t.textContent = msgs[0];
+    bar.appendChild(t);
+    /* the header is fixed, so a spacer in the page flow keeps the strip from covering content */
+    const sp = document.createElement('div'); sp.className = 'ec-ann-sp'; sp.setAttribute('aria-hidden', 'true');
+    if (nav && nav.parentNode) { nav.insertAdjacentElement('afterend', bar); bar.insertAdjacentElement('afterend', sp); }
+    else { document.body.prepend(sp); document.body.prepend(bar); }
+
+    const place = () => { bar.style.top = (nav ? Math.max(0, nav.getBoundingClientRect().bottom) : 0) + 'px'; };
+    place();
+    window.addEventListener('resize', place, { passive: true });
+    window.addEventListener('scroll', place, { passive: true });
+    if (nav && 'ResizeObserver' in window) new ResizeObserver(place).observe(nav);
+
+    if (msgs.length < 2) return;
+    let i = 0, paused = false;
+    bar.addEventListener('mouseenter', () => { paused = true; });
+    bar.addEventListener('mouseleave', () => { paused = false; });
+    setInterval(() => {
+      if (paused || document.hidden) return;
+      t.classList.add('out');
+      setTimeout(() => { i = (i + 1) % msgs.length; t.textContent = msgs[i]; t.classList.remove('out'); }, 500);
+    }, 4500);
   })();
 })();
