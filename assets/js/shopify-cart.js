@@ -2534,7 +2534,7 @@
     catch (e) { localStorage.removeItem(CART_KEY); }
   })();
   /* ---------- Christmas delivery banner (shop and product pages) ----------
-     A thin glass strip fixed under the header that rotates short messages.
+     A thin glass strip fixed under the header with messages scrolling right to left.
      The messages follow the Sydney date, so the wording changes on its own:
        to 17 Dec   standard and Express order-by dates
        18-21 Dec   Express only
@@ -2571,23 +2571,34 @@
     const nav = document.getElementById('nav');
     const css = document.createElement('style');
     css.textContent =
-      '.ec-ann{position:fixed;left:0;right:0;z-index:99;height:34px;display:flex;align-items:center;justify-content:center;overflow:hidden;' +
+      '.ec-ann{position:fixed;left:0;right:0;z-index:99;height:34px;display:flex;align-items:center;overflow:hidden;' +
         'background:linear-gradient(180deg,rgba(255,255,255,0.42),rgba(245,242,236,0.22));' +
         '-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);' +
         'border-bottom:1px solid rgba(255,255,255,0.55);' +
-        'box-shadow:inset 0 1px 0 rgba(255,255,255,0.7),inset 0 -1px 0 rgba(14,21,18,0.05),0 6px 18px rgba(14,21,18,0.06)}' +
-      '.ec-ann-t{font-family:var(--cond,sans-serif);font-size:0.72rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--ink,#0E1512);' +
-        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 32px);text-align:center;transition:opacity .5s ease,transform .5s ease}' +
-      '.ec-ann-t.out{opacity:0;transform:translateY(6px)}' +
+        'box-shadow:inset 0 1px 0 rgba(255,255,255,0.7),inset 0 -1px 0 rgba(14,21,18,0.05),0 6px 18px rgba(14,21,18,0.06);' +
+        '-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}' +
+      '.ec-ann-track{display:flex;flex:none;white-space:nowrap;will-change:transform;animation:ec-ann-run var(--ec-ann-dur,60s) linear infinite}' +
+      '.ec-ann:hover .ec-ann-track{animation-play-state:paused}' +
+      '.ec-ann-i{display:inline-flex;align-items:center;font-family:var(--cond,sans-serif);font-size:0.72rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--ink,#0E1512)}' +
+      '.ec-ann-i::after{content:"";width:4px;height:4px;border-radius:50%;background:currentColor;opacity:0.35;margin:0 34px}' +
+      '@keyframes ec-ann-run{from{transform:translateX(0)}to{transform:translateX(-50%)}}' +
       '.ec-ann-sp{height:34px}' +
-      '@media(max-width:600px){.ec-ann{height:30px}.ec-ann-sp{height:30px}.ec-ann-t{font-size:0.66rem;letter-spacing:0.14em}}' +
-      '@media(prefers-reduced-motion:reduce){.ec-ann-t{transition:none;transform:none}}';
+      '@media(max-width:600px){.ec-ann{height:30px}.ec-ann-sp{height:30px}.ec-ann-i{font-size:0.66rem;letter-spacing:0.14em}.ec-ann-i::after{margin:0 24px}}' +
+      '@media(prefers-reduced-motion:reduce){.ec-ann-track{animation:none}.ec-ann{justify-content:center}}';
     document.head.appendChild(css);
 
     const bar = document.createElement('div');
     bar.className = 'ec-ann'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Delivery information');
-    const t = document.createElement('span'); t.className = 'ec-ann-t'; t.textContent = msgs[0];
-    bar.appendChild(t);
+    const track = document.createElement('div'); track.className = 'ec-ann-track';
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const addSet = (hidden) => msgs.forEach(m => {
+      const it = document.createElement('span'); it.className = 'ec-ann-i'; it.textContent = m;
+      if (hidden) it.setAttribute('aria-hidden', 'true');
+      track.appendChild(it);
+    });
+    if (reduce) { const it = document.createElement('span'); it.className = 'ec-ann-i'; it.textContent = msgs[0]; track.appendChild(it); }
+    else { addSet(false); addSet(true); }   /* two copies so the loop is seamless */
+    bar.appendChild(track);
     /* the header is fixed, so a spacer in the page flow keeps the strip from covering content */
     const sp = document.createElement('div'); sp.className = 'ec-ann-sp'; sp.setAttribute('aria-hidden', 'true');
     if (nav && nav.parentNode) { nav.insertAdjacentElement('afterend', bar); bar.insertAdjacentElement('afterend', sp); }
@@ -2599,14 +2610,14 @@
     window.addEventListener('scroll', place, { passive: true });
     if (nav && 'ResizeObserver' in window) new ResizeObserver(place).observe(nav);
 
-    if (msgs.length < 2) return;
-    let i = 0, paused = false;
-    bar.addEventListener('mouseenter', () => { paused = true; });
-    bar.addEventListener('mouseleave', () => { paused = false; });
-    setInterval(() => {
-      if (paused || document.hidden) return;
-      t.classList.add('out');
-      setTimeout(() => { i = (i + 1) % msgs.length; t.textContent = msgs[i]; t.classList.remove('out'); }, 500);
-    }, 4500);
+    /* steady reading pace (about 45px a second) whatever the screen width; the
+       set of messages is repeated until it is wider than the screen */
+    const pace = () => {
+      if (reduce) return;
+      while (track.scrollWidth / 2 < window.innerWidth && track.children.length < 40) { addSet(true); addSet(true); }
+      track.style.setProperty('--ec-ann-dur', Math.max(20, Math.round(track.scrollWidth / 2 / 45)) + 's');
+    };
+    pace();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(pace);
   })();
 })();
