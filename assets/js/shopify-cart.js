@@ -610,6 +610,94 @@
     }).catch(() => {});
   })();
 
+  /* ---------- back in stock: tap a sold-out size to get an email ----------
+     Sold-out size buttons stay tappable. Tapping one opens a small email form
+     under the sizes, which creates a Klaviyo back-in-stock subscription for
+     that exact variant. Klaviyo's live "Back in stock (brand)" flow (WZ5qK8)
+     sends the email once Shopify shows the variant available again. */
+  (function () {
+    if (typeof PAGE === 'undefined' || !PAGE || STOCK_HELD.indexOf(PAGE.key) < 0) return;
+    const row = document.getElementById('size-row') || document.querySelector('.size-row');
+    if (!row) return;
+    const css = document.createElement('style');
+    css.textContent =
+      '.size-btn.sold-out{cursor:pointer}' +
+      '.size-btn.sold-out.bis-on{opacity:.7;border-color:var(--forest,#1F3D35)}' +
+      '.bis-hint{margin-top:10px;font-family:var(--cond,sans-serif);font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(14,21,18,.45)}' +
+      '.bis{margin-top:14px;padding:18px;border:1px solid var(--line-dark,rgba(14,21,18,.12));border-radius:18px;background:var(--white,#fff)}' +
+      '.bis p{margin:0 0 12px;font-size:.88rem;font-weight:300;line-height:1.5;color:var(--ink,#0E1512)}' +
+      '.bis form{display:flex;border:1px solid var(--line-dark,rgba(14,21,18,.12));border-radius:99px;overflow:hidden;background:var(--white,#fff)}' +
+      '.bis input{flex:1;min-width:0;border:none;outline:none;padding:13px 18px;font-family:var(--sans,sans-serif);font-size:16px;background:transparent}' +
+      '.bis button{border:none;padding:0 20px;background:var(--forest,#1F3D35);color:var(--bone,#F5F2EC);font-family:var(--cond,sans-serif);font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;cursor:pointer}' +
+      '.bis button:disabled{opacity:.6;cursor:default}' +
+      '.bis-msg{margin-top:10px;font-size:.84rem;font-weight:300;color:var(--forest,#1F3D35);min-height:1.2em}' +
+      '.bis-msg.err{color:#8C3B2E}';
+    document.head.appendChild(css);
+
+    const hint = document.createElement('p');
+    hint.className = 'bis-hint'; hint.hidden = true;
+    hint.textContent = 'Sold out sizes: tap to be notified';
+    row.insertAdjacentElement('afterend', hint);
+
+    const panel = document.createElement('div');
+    panel.className = 'bis'; panel.hidden = true;
+    panel.innerHTML = '<p class="bis-text"></p>' +
+      '<form novalidate><input type="email" placeholder="Your email" autocomplete="email" aria-label="Email address" required>' +
+      '<button type="submit">Notify me</button></form><div class="bis-msg" role="status"></div>';
+    hint.insertAdjacentElement('afterend', panel);
+    const text = panel.querySelector('.bis-text'), form = panel.querySelector('form');
+    const input = panel.querySelector('input'), btn = panel.querySelector('button'), msg = panel.querySelector('.bis-msg');
+    let size = null;
+
+    /* show the hint whenever any size is sold out (sizes refresh after the stock check and on colour change) */
+    const refreshHint = () => { hint.hidden = !row.querySelector('.size-btn.sold-out'); };
+    if ('MutationObserver' in window) new MutationObserver(refreshHint).observe(row, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    refreshHint();
+
+    const close = () => { panel.hidden = true; size = null; row.querySelectorAll('.bis-on').forEach(b => b.classList.remove('bis-on')); };
+    row.addEventListener('click', (e) => {
+      const b = e.target.closest('.size-btn');
+      if (!b) return;
+      if (!b.classList.contains('sold-out')) { close(); return; }
+      if (size === b.textContent.trim() && !panel.hidden) { close(); return; }
+      close();
+      size = b.textContent.trim();
+      b.classList.add('bis-on');
+      text.textContent = 'Size ' + size + ' is sold out. Leave your email and we’ll let you know when it’s back.';
+      msg.textContent = ''; msg.classList.remove('err');
+      btn.disabled = false; btn.textContent = 'Notify me';
+      panel.hidden = false;
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = input.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = 'Please enter a valid email address.'; msg.classList.add('err'); return; }
+      msg.textContent = ''; msg.classList.remove('err');
+      btn.disabled = true; btn.textContent = 'Saving';
+      try {
+        const list = await resolveVariants(PAGE.key);
+        const colourEl = document.getElementById('sel-colour');
+        const v = list && pickVariant(list, size, colourEl ? colourEl.textContent.trim() : null);
+        if (!v) throw new Error('no variant');
+        const variantId = String(v.id).split('/').pop();
+        const res = await fetch('https://a.klaviyo.com/client/back-in-stock-subscriptions/?company_id=VMZvez', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/vnd.api+json', 'accept': 'application/vnd.api+json', 'revision': '2024-10-15' },
+          body: JSON.stringify({ data: { type: 'back-in-stock-subscription',
+            attributes: { profile: { data: { type: 'profile', attributes: { email: email } } }, channels: ['EMAIL'] },
+            relationships: { variant: { data: { type: 'catalog-variant', id: '$shopify:::$default:::' + variantId } } } } })
+        });
+        if (!res.ok && res.status !== 202) throw new Error('status ' + res.status);
+        msg.textContent = 'Done. We’ll email you when ' + size + ' is back.';
+        btn.textContent = 'Saved'; form.reset();
+      } catch (err) {
+        msg.textContent = 'Something went wrong. Please try again.'; msg.classList.add('err');
+        btn.disabled = false; btn.textContent = 'Notify me';
+      }
+    });
+  })();
+
   async function resolveVariants(key) {
     if (variantCache[key]) return variantCache[key];
     if (prefetching) { await prefetching; if (variantCache[key]) return variantCache[key]; }
