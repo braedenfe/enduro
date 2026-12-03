@@ -617,9 +617,49 @@
      that exact variant. The live "Back in stock (brand)" flow (WZ5qK8) emails
      once Shopify shows the variant available again. If the variant lookup
      fails, a "Back in Stock Requested" event is logged so no request is lost. */
+  /* Optional mailing list tick box for every back in stock panel (#bis), the
+     hand-built ones on the Bandeau and Micro Short pages and the one added
+     below. Unticked by default; when ticked, the email also joins the main
+     "Email List" (TavxE9), which starts the welcome series. */
+  function enhanceBIS(panel) {
+    if (!panel || panel.querySelector('.bis-opt')) return;
+    if (!document.getElementById('bis-opt-css')) {
+      const st = document.createElement('style'); st.id = 'bis-opt-css';
+      st.textContent =
+        '.bis-opt{display:flex;align-items:flex-start;gap:9px;margin-top:11px;font-size:0.8rem;line-height:1.4;color:rgba(14,21,18,0.6);cursor:pointer}' +
+        '.bis-opt input{flex:none;width:16px;height:16px;margin:1px 0 0;accent-color:var(--forest,#1F3D35);cursor:pointer}';
+      document.head.appendChild(st);
+    }
+    const p = panel.querySelector('.bis-p');
+    if (p) p.textContent = 'Leave your email and we’ll let you know the moment it’s back.';
+    const lab = document.createElement('label'); lab.className = 'bis-opt';
+    lab.innerHTML = '<input type="checkbox"><span>Also send me new releases and early access</span>';
+    const msg = panel.querySelector('.bis-msg');
+    if (msg) msg.insertAdjacentElement('beforebegin', lab); else panel.appendChild(lab);
+    const box = lab.querySelector('input');
+    const email = panel.querySelector('input[type="email"]');
+    const btn = panel.querySelector('.bis-row button, button');
+    let sent = '';
+    const join = () => {
+      const e = ((email && email.value) || '').trim().toLowerCase();
+      if (!box.checked || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e === sent) return;
+      sent = e;
+      fetch('https://a.klaviyo.com/client/subscriptions/?company_id=VMZvez', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'revision': '2024-02-15' },
+        body: JSON.stringify({ data: { type: 'subscription',
+          attributes: { custom_source: 'Back in stock form', profile: { data: { type: 'profile', attributes: { email: e } } } },
+          relationships: { list: { data: { type: 'list', id: 'TavxE9' } } } } })
+      }).catch(() => { sent = ''; });
+    };
+    /* capture phase, so this reads the email before the panel's own handler clears it */
+    if (btn) btn.addEventListener('click', join, true);
+    if (email) email.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') join(); }, true);
+  }
+
   (function () {
     if (typeof PAGE === 'undefined' || !PAGE || STOCK_HELD.indexOf(PAGE.key) < 0) return;
-    if (document.getElementById('bis')) return;
+    if (document.getElementById('bis')) { enhanceBIS(document.getElementById('bis')); return; }
     const row = document.getElementById('size-row') || document.querySelector('.size-row');
     if (!row) return;
     const css = document.createElement('style');
@@ -645,6 +685,7 @@
       '<div class="bis-row"><input type="email" placeholder="you@example.com" autocomplete="email" inputmode="email" aria-label="Email address">' +
       '<button type="button">Notify me</button></div><p class="bis-msg" role="status"></p>';
     row.insertAdjacentElement('afterend', panel);
+    enhanceBIS(panel);
     const head = panel.querySelector('.bis-h'), input = panel.querySelector('input');
     const btn = panel.querySelector('button'), msg = panel.querySelector('.bis-msg');
 
