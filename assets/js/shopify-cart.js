@@ -646,7 +646,7 @@
       sent = e;
       fetch('https://a.klaviyo.com/client/subscriptions/?company_id=VMZvez', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'revision': '2024-02-15' },
+        headers: { 'Content-Type': 'application/vnd.api+json', 'revision': '2025-10-15' },
         body: JSON.stringify({ data: { type: 'subscription',
           attributes: { custom_source: 'Back in stock form', profile: { data: { type: 'profile', attributes: { email: e } } } },
           relationships: { list: { data: { type: 'list', id: 'TavxE9' } } } } })
@@ -714,7 +714,7 @@
     const KL = 'https://a.klaviyo.com/client/', CO = '?company_id=VMZvez';
     const post = (path, body) => fetch(KL + path + CO, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/vnd.api+json', 'revision': '2024-10-15' },
+      headers: { 'Content-Type': 'application/vnd.api+json', 'revision': '2025-10-15' },
       body: JSON.stringify(body)
     }).then(res => { if (!(res.ok || res.status === 202)) throw new Error('kl ' + res.status); });
 
