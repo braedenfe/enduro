@@ -2325,7 +2325,7 @@ if (joinForm) {
     btn.disabled = true; btn.textContent = 'Joining'; msg.textContent = ''; msg.classList.remove('err');
     fetch('https://a.klaviyo.com/client/subscriptions/?company_id=VMZvez', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'revision': '2024-02-15' },
+      headers: { 'Content-Type': 'application/vnd.api+json', 'revision': '2025-10-15' },
       body: JSON.stringify({
         data: {
           type: 'subscription',
@@ -2349,7 +2349,7 @@ if (joinForm) {
   });
 }
 </script>
-<script src="assets/js/shopify-cart.js?v=20261203"></script>
+<script src="assets/js/shopify-cart.js?v=20261204"></script>
 
 <script>
 function toggleMenu(){

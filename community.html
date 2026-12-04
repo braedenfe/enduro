@@ -592,7 +592,7 @@ details.sources[open] summary::after{transform:rotate(45deg)}
       function send(withPhone) {
         return fetch('https://a.klaviyo.com/client/subscriptions/?company_id=VMZvez', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'revision': '2024-02-15' },
+          headers: { 'Content-Type': 'application/vnd.api+json', 'revision': '2025-10-15' },
           body: payload(withPhone)
         });
       }
@@ -681,6 +681,6 @@ function toggleMenu(){
   document.body.style.overflow=isOpen?'hidden':'';
 }
 </script>
-<script src="assets/js/shopify-cart.js?v=20261203"></script>
+<script src="assets/js/shopify-cart.js?v=20261204"></script>
 </body>
 </html>
