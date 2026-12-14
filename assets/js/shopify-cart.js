@@ -62,8 +62,16 @@
     productKey:    'organic-tote',    // standard gift (BXGY discount zeroes it at checkout)
     bundleSafeKey: 'gift-with-purchase', // $0 product used when a bundle is in the cart (BXGY can't see bundles)
     displayValue:  20,                // struck-through value shown in the cart drawer
-    label:         'Enduro Tote'
+    label:         'Enduro Tote',
+    /* not offered here: US tariffs on the China-made tote cost more than it is worth */
+    excludeCountries: ['US']
   };
+  /* visitor country from the IP lookup, cached by the shipping zone code below */
+  const visitorCC = () => {
+    try { const c = JSON.parse(localStorage.getItem('ec_ship_zone') || 'null'); return c && c.cc ? String(c.cc).toUpperCase() : null; }
+    catch (e) { return null; }
+  };
+  const giftBlockedHere = () => (GIFT.excludeCountries || []).indexOf(visitorCC()) > -1;
   /* ---------- Spend milestone: free pair of socks ----------
      Spend the threshold (AUD, after discounts) and the cart offers a free pair,
      size chosen by the customer. A Shopify automatic discount ("Spend $300,
@@ -97,6 +105,7 @@
   const SHIP_ZONES = {
     au:   { name: 'Australia',     std: { fee: 10, free: 150, days: '3\u20135' }, exp: { fee: 15, free: 200, days: '1\u20132' } },
     nz:   { name: 'New Zealand',   std: { fee: 15, free: 200, days: '3\u20135' }, exp: { fee: 30, free: 350, days: '1\u20132' } },
+    us:   { name: 'the United States', std: { fee: 32, free: 300, days: '5\u20138' }, exp: { fee: 50, free: 600, days: '3\u20135' } },
     intl: { name: 'your country',  std: { fee: 15, free: 250, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } }
   };
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
@@ -110,6 +119,7 @@
     cc = String(cc).toUpperCase();
     if (cc === 'AU') return 'au';
     if (cc === 'NZ') return 'nz';
+    if (cc === 'US') return 'us';
     return SHIP_GLOBAL.indexOf(cc) > -1 ? 'intl' : null;
   }
 
@@ -137,6 +147,12 @@
   function applyShipZone(zone, countryName) {
     const z = SHIP_ZONES[zone];
     if (!z) return;
+    if (giftBlockedHere()) {
+      document.querySelectorAll('.p-gift').forEach(function (el) { el.hidden = true; el.style.display = 'none'; });
+      document.querySelectorAll('.atc-note .t').forEach(function (t) {
+        if (/^Complimentary on orders/.test(t.textContent)) { const n = t.closest('.atc-note'); if (n) n.style.display = 'none'; }
+      });
+    }
     /* AUD is the home currency and is written "$". outside Australia, until
        local prices arrive, write AUD in full so a US or Canadian visitor does
        not read it as their own dollar. */
@@ -244,7 +260,7 @@
   const giftDeclined = () => { try { const c = localStorage.getItem(CART_KEY); return !!c && localStorage.getItem(GIFT_NO_KEY) === c; } catch (e) { return false; } };
   const setGiftDeclined = (on) => { try { if (on) localStorage.setItem(GIFT_NO_KEY, localStorage.getItem(CART_KEY) || ''); else localStorage.removeItem(GIFT_NO_KEY); } catch (e) {} };
   const giftProductGid = () =>
-    (GIFT.enabled && PRODUCTS[GIFT.productKey]) ? gid(PRODUCTS[GIFT.productKey]) : null;
+    (GIFT.enabled && !giftBlockedHere() && PRODUCTS[GIFT.productKey]) ? gid(PRODUCTS[GIFT.productKey]) : null;
   // a line counts as "the gift" only if WE tagged it, so a tote the customer buys is unaffected
   const isGiftLine = (node) =>
     !!(node.attributes && node.attributes.some(a => a.key === GIFT_ATTR && a.value === '1'));
@@ -1094,6 +1110,12 @@
   let current = null;
   /* ---------- gift reconciliation (auto add / remove, once per order) ---------- */
   async function reconcileGift(cart) {
+    if (GIFT.enabled && cart && giftBlockedHere()) {
+      const blocked = cart.lines.edges.find(({ node }) => isGiftLine(node));
+      const cid = localStorage.getItem(CART_KEY);
+      if (blocked && cid) { try { return await removeLine(cid, blocked.node.id); } catch (e) {} }
+      return cart;
+    }
     if (!GIFT.enabled || !cart || !giftProductGid()) return cart;
     const cartId = localStorage.getItem(CART_KEY);
     if (!cartId) return cart;
@@ -2592,22 +2614,26 @@
     let today;
     try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
     catch (e) { today = new Date().toISOString().slice(0, 10); }
+    const RETURNS = 'Christmas orders \u00b7 Returns and exchanges until 31 January';
+    const XMAS_EVE = '2026-12-24';   /* extended window covers orders placed up to this date */
     let msgs;
     if (today <= XMAS.standard) msgs = [
       'Christmas delivery \u00b7 Order by 17 December',
       'Express Post \u00b7 Order by 21 December',
-      'Western Australia \u00b7 Order by 15 December',
-      'Northern Territory \u00b7 Order by 14 December',
+      RETURNS,
       'Free AUS shipping over $150'];
     else if (today <= XMAS.express) msgs = [
       'Christmas delivery \u00b7 Express only, order by 21 December',
-      'Free express shipping over $200',
-      '30 day free returns'];
+      RETURNS,
+      'Free express shipping over $200'];
     else if (today <= XMAS.late) msgs = [
       'Orders placed now may arrive after Christmas',
-      'Free AUS shipping over $150',
-      '30 day free returns'];
+      today <= XMAS_EVE ? RETURNS : '30 day free returns',
+      'Free AUS shipping over $150'];
     else return;
+    /* state cut-offs, each shown only until its date passes */
+    if (today <= '2026-12-15') msgs.push('Western Australia \u00b7 Order by 15 December');
+    if (today <= '2026-12-14') msgs.push('Northern Territory \u00b7 Order by 14 December');
 
     const nav = document.getElementById('nav');
     const css = document.createElement('style');
