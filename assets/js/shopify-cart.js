@@ -110,9 +110,8 @@
   };
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
      full table, so we never quote a rate for somewhere we do not ship. */
-  const SHIP_GLOBAL = ['US','GB','CA','IE','NZ','SG','HK','JP','AT','BE','BG','HR','CY','CZ','DK',
-    'EE','FI','FR','DE','GR','HU','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE',
-    'KR','TW','MY','TH','PH','ID','VN'];
+  const SHIP_GLOBAL = ['US','GB','CA','NZ','SG','HK','JP','KR','TW','MY','TH','PH','ID','VN'];
+  const SHIP_PAUSED = ['AT','BE','BG','HR','CY','CZ','DE','DK','EE','FI','FR','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
 
   function shipZoneFor(cc) {
     if (!cc) return null;
@@ -120,6 +119,7 @@
     if (cc === 'AU') return 'au';
     if (cc === 'NZ') return 'nz';
     if (cc === 'US') return 'us';
+    if (SHIP_PAUSED.indexOf(cc) > -1) return 'paused';
     return SHIP_GLOBAL.indexOf(cc) > -1 ? 'intl' : null;
   }
 
@@ -145,8 +145,33 @@
   }
 
   function applyShipZone(zone, countryName) {
+    if (zone === 'paused') {
+      const notes = document.querySelectorAll('.atc-note');
+      const last = notes.length ? notes[notes.length - 1] : null;
+      if (last && !document.querySelector('.atc-paused')) {
+        const d = document.createElement('p');
+        d.className = 'atc-note atc-paused';
+        d.textContent = 'We are not currently shipping to the European Union.';
+        last.parentNode.insertBefore(d, last.nextSibling);
+      }
+      return;
+    }
     const z = SHIP_ZONES[zone];
     if (!z) return;
+    /* outside AU, NZ and the US (where duties are paid at checkout) the customer
+       may be charged import duties or VAT on delivery, so say so up front */
+    if (zone === 'intl') {
+      document.documentElement.classList.add('ec-intl');
+      const notes = document.querySelectorAll('.atc-note:not(.atc-duty)');
+      const note = notes.length ? notes[notes.length - 1] : null;
+      if (note && !document.querySelector('.atc-duty')) {
+        const d = document.createElement('p');
+        d.className = 'atc-note atc-duty';
+        d.style.cssText = 'opacity:.75';
+        d.textContent = 'Import duties and taxes may apply on delivery and are payable by the recipient.';
+        note.parentNode.insertBefore(d, note.nextSibling);
+      }
+    }
     if (giftBlockedHere()) {
       document.querySelectorAll('.p-gift').forEach(function (el) { el.hidden = true; el.style.display = 'none'; });
       document.querySelectorAll('.atc-note .t').forEach(function (t) {
@@ -401,10 +426,9 @@
      page, so what the customer reads matches what they are charged. Falls back
      silently to the AUD prices already in the markup. */
   const PRICE_MARKETS = {
-    AU:'AU', NZ:'NZ', US:'US', GB:'GB',
-    AT:'AT', BE:'BE', BG:'BG', HR:'HR', CY:'CY', CZ:'CZ', DK:'DK', EE:'EE', FI:'FI',
-    FR:'FR', DE:'DE', GR:'GR', HU:'HU', IE:'IE', IT:'IT', LV:'LV', LT:'LT', LU:'LU',
-    MT:'MT', NL:'NL', PL:'PL', PT:'PT', RO:'RO', SK:'SK', SI:'SI', ES:'ES', SE:'SE'
+    AU:'AU', NZ:'NZ', US:'US', GB:'GB'
+    /* EU paused 16 Dec 2026 (import VAT and handling fees on delivery). To resume,
+       re-add the EU countries here and in SHIP_GLOBAL, and reactivate the EU market in Shopify */
   };
 
   /* list prices in AUD, used only to derive the exchange rate Shopify is using */
@@ -976,6 +1000,8 @@
     .ec-chip button{display:inline-flex;align-items:center;background:none;border:none;color:#1F3D35;font-size:1rem;line-height:1;padding:0 4px;cursor:pointer}
     .ec-sub{display:flex;justify-content:space-between;font-size:.95rem;margin-bottom:5px;color:#0E1512}
     .ec-co{display:block;width:100%;text-align:center;padding:16px;border:none;border-radius:99px;background:#1F3D35;color:#F5F2EC;font-family:'Barlow Condensed',sans-serif;font-size:.88rem;font-weight:500;letter-spacing:.24em;text-transform:uppercase}
+    .ec-duty{display:none;margin:6px 0 0;text-align:center;font-family:'Barlow Condensed',sans-serif;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:rgba(14,21,18,.5)}
+    html.ec-intl .ec-duty{display:block}
     .ec-assure{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;text-align:center;font-family:'Barlow Condensed',sans-serif;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(14,21,18,.5)}
     .ec-empty{padding:60px 24px;text-align:center;color:rgba(14,21,18,.5);font-size:.92rem}
     .ec-spend{margin:2px 0 14px;padding:13px 15px;background:rgba(31,61,53,.06);border-radius:4px;display:flex;align-items:center;gap:12px;font-family:'DM Sans',sans-serif}
@@ -1031,7 +1057,7 @@
       <div class="ec-row disc" id="ec-disc-row" style="display:none"><span>Discount</span><span id="ec-disc"></span></div>
       <div class="ec-total" id="ec-total-row" style="display:none"><span>Total</span><span id="ec-total"></span></div>
       <button class="ec-co" id="ec-co">Checkout</button>
-      <p class="ec-assure"><svg class="ec-ic" width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>30 day free returns</p></div>`;
+      <p class="ec-assure"><svg class="ec-ic" width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>30 day free returns</p><p class="ec-duty">Import duties and taxes may apply on delivery</p></div>`;
   document.body.appendChild(overlay); document.body.appendChild(drawer);
 
   let _scrollY = 0;
