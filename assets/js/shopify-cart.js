@@ -63,15 +63,74 @@
     bundleSafeKey: 'gift-with-purchase', // $0 product used when a bundle is in the cart (BXGY can't see bundles)
     displayValue:  20,                // struck-through value shown in the cart drawer
     label:         'Enduro Tote',
-    /* not offered here: US tariffs on the China-made tote cost more than it is worth */
-    excludeCountries: ['US']
+    /* offered only to these countries (visitor country from the IP lookup).
+       Elsewhere import duties and postage weight cost more than the tote is worth. */
+    onlyCountries: ['AU', 'NZ']
   };
   /* visitor country from the IP lookup, cached by the shipping zone code below */
   const visitorCC = () => {
     try { const c = JSON.parse(localStorage.getItem('ec_ship_zone') || 'null'); return c && c.cc ? String(c.cc).toUpperCase() : null; }
     catch (e) { return null; }
   };
-  const giftBlockedHere = () => (GIFT.excludeCountries || []).indexOf(visitorCC()) > -1;
+  /* ---------- Visitor journey (saved onto the order at checkout) ----------
+     Counts visits, pages and products viewed in localStorage on this device,
+     and keeps the first and latest referrer, UTM tags and ad click IDs. */
+  const JOURNEY_KEY = 'ec_journey';
+  const journey = (function () {
+    let j;
+    try { j = JSON.parse(localStorage.getItem(JOURNEY_KEY) || 'null'); } catch (e) { j = null; }
+    const now = Date.now();
+    if (!j || !j.first) j = { first: now, last: 0, visits: 0, pages: 0, sessPages: 0, products: [] };
+    const newSession = !j.last || now - j.last > 30 * 60 * 1000;
+    let ref = '';
+    try { ref = document.referrer && new URL(document.referrer).host !== location.host ? document.referrer : ''; } catch (e) {}
+    const q = new URLSearchParams(location.search);
+    const utm = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term']
+      .map(k => q.get(k) ? k.slice(4) + '=' + q.get(k) : '').filter(Boolean).join(' | ');
+    const click = q.get('gclid') || q.get('gbraid') || q.get('wbraid') ? 'Google Ads'
+      : q.get('fbclid') ? 'Meta' : q.get('msclkid') ? 'Microsoft Ads' : q.get('ttclid') ? 'TikTok' : '';
+    if (newSession) {
+      j.visits += 1; j.sessPages = 0;
+      j.lastRef = ref || 'direct'; j.lastLanding = location.pathname;
+      j.lastUtm = utm; j.lastClick = click;
+      if (j.visits === 1) { j.firstRef = j.lastRef; j.firstLanding = j.lastLanding; j.firstUtm = utm; j.firstClick = click; }
+    } else {
+      if (utm) j.lastUtm = utm;
+      if (click) j.lastClick = click;
+    }
+    j.pages += 1; j.sessPages += 1; j.last = now;
+    const save = () => { try { localStorage.setItem(JOURNEY_KEY, JSON.stringify(j)); } catch (e) {} };
+    const noteProduct = () => {
+      const h = document.querySelector('h1');
+      let raw = document.title.split('|')[0];
+      if (h) { const c = h.cloneNode(true); c.querySelectorAll('.p-meta').forEach(e => e.remove()); raw = c.textContent; }
+      const name = raw.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+      if (name) { j.products = j.products.filter(p => p !== name); j.products.push(name); j.products = j.products.slice(-12); save(); }
+    };
+    save();
+    if (/\/pages\/product-/.test(location.pathname)) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', noteProduct); else noteProduct();
+    }
+    return j;
+  })();
+  const journeyAttrs = () => {
+    const j = journey, cut = (s) => String(s || '').slice(0, 250);
+    const days = Math.floor((Date.now() - j.first) / 864e5);
+    const ua = navigator.userAgent || '';
+    const device = /iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Mobile' : 'Desktop';
+    const a = [
+      ['Referrer (first visit)', j.firstRef], ['Landing (first visit)', j.firstLanding],
+      ['Referrer (this visit)', j.lastRef], ['Landing (this visit)', j.lastLanding],
+      ['UTM (first visit)', j.firstUtm], ['UTM (this visit)', j.lastUtm],
+      ['Ad click', j.lastClick || j.firstClick || 'None'],
+      ['Visit number', String(j.visits)],
+      ['Days to purchase', days === 0 ? 'Same day' : String(days)],
+      ['Pages viewed (this visit)', String(j.sessPages)], ['Pages viewed (all visits)', String(j.pages)],
+      ['Products viewed', j.products.join(', ')], ['Device', device]
+    ];
+    return a.filter(x => x[1]).map(x => ({ key: x[0], value: cut(x[1]) }));
+  };
+  const giftBlockedHere = () => { const cc = visitorCC(); return !!cc && (GIFT.onlyCountries || []).indexOf(cc) === -1; };
   /* ---------- Spend milestone: free pair of socks ----------
      Spend the threshold (AUD, after discounts) and the cart offers a free pair,
      size chosen by the customer. A Shopify automatic discount ("Spend $300,
@@ -110,8 +169,11 @@
   };
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
      full table, so we never quote a rate for somewhere we do not ship. */
-  const SHIP_GLOBAL = ['US','GB','CA','NZ','SG','HK','JP','KR','TW','MY','TH','PH','ID','VN'];
-  const SHIP_PAUSED = ['AT','BE','BG','HR','CY','CZ','DE','DK','EE','FI','FR','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
+  const SHIP_EU = ['AT','BE','BG','HR','CY','CZ','DE','DK','EE','FI','FR','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
+  const SHIP_GLOBAL = ['US','GB','CA','NZ','SG','HK','JP','KR','TW','MY','TH','PH','ID','VN'].concat(SHIP_EU);
+  /* countries we do not ship to right now (shown a note instead of rates) */
+  const SHIP_PAUSED = [];
+  const isEU = (cc) => SHIP_EU.indexOf(String(cc || '').toUpperCase()) > -1;
 
   function shipZoneFor(cc) {
     if (!cc) return null;
@@ -168,7 +230,10 @@
         const d = document.createElement('p');
         d.className = 'atc-note atc-duty';
         d.style.cssText = 'opacity:.75';
-        d.textContent = 'Import duties and taxes may apply on delivery and are payable by the recipient.';
+        /* the EU charges import VAT on every parcel, plus a carrier handling fee */
+        d.textContent = isEU(visitorCC())
+          ? 'Orders to the European Union are charged import VAT and a carrier handling fee on delivery, payable by the recipient.'
+          : 'Import duties and taxes may apply on delivery and are payable by the recipient.';
         note.parentNode.insertBefore(d, note.nextSibling);
       }
     }
@@ -427,9 +492,9 @@
      silently to the AUD prices already in the markup. */
   const PRICE_MARKETS = {
     AU:'AU', NZ:'NZ', US:'US', GB:'GB'
-    /* EU paused 16 Dec 2026 (import VAT and handling fees on delivery). To resume,
-       re-add the EU countries here and in SHIP_GLOBAL, and reactivate the EU market in Shopify */
   };
+  /* EU visitors are priced in the Shopify EU market (resumed 16 Dec 2026) */
+  SHIP_EU.forEach(function (cc) { PRICE_MARKETS[cc] = cc; });
 
   /* list prices in AUD, used only to derive the exchange rate Shopify is using */
   const AUD_BASE = {
@@ -1707,7 +1772,8 @@
     /* save the traffic source onto the order, then go to checkout (never wait more than 1.5s) */
     const go = (c) => { window.location.href = window.enduroSource ? window.enduroSource.decorate(c.checkoutUrl) : c.checkoutUrl; };
     const cartId = localStorage.getItem(CART_KEY);
-    const srcAttrs = window.enduroSource && window.enduroSource.attrs ? window.enduroSource.attrs() : [];
+    const srcAttrs = (window.enduroSource && window.enduroSource.attrs ? window.enduroSource.attrs() : [])
+      .concat((function () { try { return journeyAttrs(); } catch (e) { return []; } })());
     if (!cartId || !srcAttrs.length) return go(current);
     let left = false;
     const leave = () => { if (!left) { left = true; go(current); } };
