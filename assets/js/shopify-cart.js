@@ -180,8 +180,8 @@
      sender would have to prepay VAT and duty. Paused 18 Dec 2026 until duties are
      collected at checkout. To resume: empty this list and add the countries back
      to the Shopify EU market. */
-  const SHIP_PAUSED = ['DE', 'ES'];
-  const PAUSED_NAMES = { DE: 'Germany', ES: 'Spain' };
+  const SHIP_PAUSED = ['DE'];
+  const PAUSED_NAMES = { DE: 'Germany' };
   const isEU = (cc) => SHIP_EU.indexOf(String(cc || '').toUpperCase()) > -1;
 
   function shipZoneFor(cc) {
