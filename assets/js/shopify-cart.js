@@ -132,6 +132,10 @@
     ];
     return a.filter(x => x[1]).map(x => ({ key: x[0], value: cut(x[1]) }));
   };
+  /* spend-$300 free socks: Australia and New Zealand only (duties elsewhere).
+     The Shopify discount is limited to those two markets to match. */
+  const SPEND_SOCK_COUNTRIES = ['AU', 'NZ'];
+  const spendSockBlocked = () => { const cc = visitorCC(); return !!cc && SPEND_SOCK_COUNTRIES.indexOf(cc) === -1; };
   const giftBlockedHere = () => { const cc = visitorCC(); return !!cc && (GIFT.onlyCountries || []).indexOf(cc) === -1; };
   /* ---------- Spend milestone: free pair of socks ----------
      Spend the threshold (AUD, after discounts) and the cart offers a free pair,
@@ -166,13 +170,14 @@
   const SHIP_ZONES = {
     au:   { name: 'Australia',     std: { fee: 10, free: 150, days: '3\u20135' }, exp: { fee: 15, free: 200, days: '1\u20132' } },
     nz:   { name: 'New Zealand',   std: { fee: 15, free: 200, days: '3\u20135' }, exp: { fee: 30, free: 350, days: '1\u20132' } },
-    us:   { name: 'the United States', std: { fee: 50, free: 400, days: '5\u20138' }, exp: { fee: 70, free: 600, days: '3\u20135' } },
+    us:   { name: 'the United States', std: { fee: 35, free: 400, days: '5\u20138' }, exp: { fee: 70, free: 600, days: '3\u20135' } },
     intl: { name: 'your country',  std: { fee: 15, free: 250, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
     /* not a separate zone in the rate lists: EU visitors see the intl lines with this threshold */
-    eu:   { name: 'the European Union', std: { fee: 15, free: 350, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
+    eu:   { name: 'the European Union', std: { fee: 10, free: 300, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
+    gb:   { name: 'the United Kingdom', std: { fee: 20, free: 350, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
     /* Germany: duties and VAT collected at checkout (Shopify Germany market), shipped
        sender-pays via Australia Post and Zonos. Rates include handling for Zonos fees. */
-    de:   { name: 'Germany', std: { fee: 40, free: 500, days: '5\u20138' }, exp: { fee: 55, free: 700, days: '3\u20135' } }
+    de:   { name: 'Germany', std: { fee: 30, free: 450, days: '5\u20138' }, exp: { fee: 45, free: 650, days: '3\u20135' } }
   };
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
      full table, so we never quote a rate for somewhere we do not ship. */
@@ -235,8 +240,9 @@
     }
     /* the EU sits in the intl zone but has its own free shipping threshold */
     const deHere = zone === 'intl' && visitorCC() === 'DE';
+    const gbHere = zone === 'intl' && visitorCC() === 'GB';
     const euHere = zone === 'intl' && isEU(visitorCC()) && !deHere;
-    const z = deHere ? SHIP_ZONES.de : euHere ? SHIP_ZONES.eu : SHIP_ZONES[zone];
+    const z = deHere ? SHIP_ZONES.de : euHere ? SHIP_ZONES.eu : gbHere ? SHIP_ZONES.gb : SHIP_ZONES[zone];
     if (!z) return;
     /* outside AU, NZ and the US (where duties are paid at checkout) the customer
        may be charged import duties or VAT on delivery, so say so up front */
@@ -276,11 +282,16 @@
       tagged.forEach(function (li) {
         li.hidden = li.dataset.zone !== zone;
         if (!li.hidden && deHere && !li.dataset.euDone) {
-          li.innerHTML = li.innerHTML.replace('$15, free over $250', '$40, free over $500').replace('$30, free over $500', '$55, free over $700');
+          li.innerHTML = li.innerHTML.replace('$15, free over $250', '$30, free over $450').replace('$30, free over $500', '$45, free over $650');
           li.dataset.euDone = '1';
         }
-        if (!li.hidden && euHere && !li.dataset.euDone && /Standard/.test(li.textContent)) {
-          li.innerHTML = li.innerHTML.replace('free over $250', 'free over $350'); li.dataset.euDone = '1';
+        if (!li.hidden && euHere && !li.dataset.euDone) {
+          li.innerHTML = li.innerHTML.replace('$15, free over $250', '$10, free over $300');
+          li.dataset.euDone = '1';
+        }
+        if (!li.hidden && gbHere && !li.dataset.euDone) {
+          li.innerHTML = li.innerHTML.replace('$15, free over $250', '$20, free over $350');
+          li.dataset.euDone = '1';
         }
         if (!li.hidden && foreign && !li.dataset.fxDone) li.innerHTML = li.innerHTML.replace(/\$(\d+)/g, 'AUD $1');
       });
@@ -1394,7 +1405,7 @@
     if (!mine.length) return cart;
     let c = cart;
     try {
-      if (spendSockOff || paidSubtotal(cart) < SPEND_SOCK.threshold) {
+      if (spendSockOff || spendSockBlocked() || paidSubtotal(cart) < SPEND_SOCK.threshold) {
         for (const n of mine) c = await removeLine(cartId, n.id);
         return c;
       }
@@ -1428,7 +1439,7 @@
   function drawSpendSock(cart) {
     const lines = document.getElementById('ec-lines');
     const old = document.getElementById('ec-spend-sock'); if (old) old.remove();
-    if (!SPEND_SOCK.enabled || spendSockOff || !lines || !cart || !cart.totalQuantity || !PRODUCTS[SPEND_SOCK.key]) return;
+    if (!SPEND_SOCK.enabled || spendSockOff || spendSockBlocked() || !lines || !cart || !cart.totalQuantity || !PRODUCTS[SPEND_SOCK.key]) return;
     if (cart.lines.edges.some(({ node }) => isSpendSock(node))) return;
     if (paidSubtotal(cart) < SPEND_SOCK.threshold) return;
     const el = document.createElement('div');
@@ -1533,11 +1544,11 @@
         ' more for ' + SHIPPING.label + '.');
     } else if (expOn && !expDone) {
       say('Free standard shipping unlocked. Spend ' + amt(EXPRESS.threshold - sub) + ' more for ' + EXPRESS.label + '.');
-    } else if (shipOn && SPEND_SOCK.enabled && !spendSockOff && sub < SPEND_SOCK.threshold) {
+    } else if (shipOn && SPEND_SOCK.enabled && !spendSockOff && !spendSockBlocked() && sub < SPEND_SOCK.threshold) {
       say('Free express shipping unlocked. Spend ' + amt(SPEND_SOCK.threshold - sub) + ' more for a free ' + SPEND_SOCK.label + '.');
     } else if (shipOn) {
       const ship = expOn ? EXPRESS.label : SHIPPING.label;
-      const sockDone = SPEND_SOCK.enabled && !spendSockOff && sub >= SPEND_SOCK.threshold;
+      const sockDone = SPEND_SOCK.enabled && !spendSockOff && !spendSockBlocked() && sub >= SPEND_SOCK.threshold;
       const extras = [];
       if (giftDone && !giftDeclined()) extras.push('a complimentary ' + GIFT.label);
       if (sockDone) extras.push('a free pair of socks');
