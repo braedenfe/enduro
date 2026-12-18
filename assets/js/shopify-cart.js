@@ -169,7 +169,10 @@
     us:   { name: 'the United States', std: { fee: 50, free: 400, days: '5\u20138' }, exp: { fee: 70, free: 600, days: '3\u20135' } },
     intl: { name: 'your country',  std: { fee: 15, free: 250, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
     /* not a separate zone in the rate lists: EU visitors see the intl lines with this threshold */
-    eu:   { name: 'the European Union', std: { fee: 15, free: 350, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } }
+    eu:   { name: 'the European Union', std: { fee: 15, free: 350, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
+    /* Germany: duties and VAT collected at checkout (Shopify Germany market), shipped
+       sender-pays via Australia Post and Zonos. Rates include handling for Zonos fees. */
+    de:   { name: 'Germany', std: { fee: 40, free: 500, days: '5\u20138' }, exp: { fee: 55, free: 700, days: '3\u20135' } }
   };
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
      full table, so we never quote a rate for somewhere we do not ship. */
@@ -180,8 +183,8 @@
      sender would have to prepay VAT and duty. Paused 18 Dec 2026 until duties are
      collected at checkout. To resume: empty this list and add the countries back
      to the Shopify EU market. */
-  const SHIP_PAUSED = ['DE'];
-  const PAUSED_NAMES = { DE: 'Germany' };
+  const SHIP_PAUSED = [];
+  const PAUSED_NAMES = {};
   const isEU = (cc) => SHIP_EU.indexOf(String(cc || '').toUpperCase()) > -1;
 
   function shipZoneFor(cc) {
@@ -231,13 +234,14 @@
       return;
     }
     /* the EU sits in the intl zone but has its own free shipping threshold */
-    const euHere = zone === 'intl' && isEU(visitorCC());
-    const z = euHere ? SHIP_ZONES.eu : SHIP_ZONES[zone];
+    const deHere = zone === 'intl' && visitorCC() === 'DE';
+    const euHere = zone === 'intl' && isEU(visitorCC()) && !deHere;
+    const z = deHere ? SHIP_ZONES.de : euHere ? SHIP_ZONES.eu : SHIP_ZONES[zone];
     if (!z) return;
     /* outside AU, NZ and the US (where duties are paid at checkout) the customer
        may be charged import duties or VAT on delivery, so say so up front */
     if (zone === 'intl') {
-      document.documentElement.classList.add('ec-intl');
+      if (!deHere) document.documentElement.classList.add('ec-intl');
       const notes = document.querySelectorAll('.atc-note:not(.atc-duty)');
       const note = notes.length ? notes[notes.length - 1] : null;
       if (note && !document.querySelector('.atc-duty')) {
@@ -245,7 +249,9 @@
         d.className = 'atc-note atc-duty';
         d.style.cssText = 'opacity:.75';
         /* the EU charges import VAT on every parcel, plus a carrier handling fee */
-        d.textContent = isEU(visitorCC())
+        d.textContent = deHere
+          ? 'Import duties and VAT are calculated at checkout, with nothing to pay on delivery.'
+          : isEU(visitorCC())
           ? 'Orders to the European Union are charged import VAT and a carrier handling fee on delivery, payable by the recipient.'
           : 'Import duties and taxes may apply on delivery and are payable by the recipient.';
         note.parentNode.insertBefore(d, note.nextSibling);
@@ -269,6 +275,10 @@
       if (!tagged.length) return;
       tagged.forEach(function (li) {
         li.hidden = li.dataset.zone !== zone;
+        if (!li.hidden && deHere && !li.dataset.euDone) {
+          li.innerHTML = li.innerHTML.replace('$15, free over $250', '$40, free over $500').replace('$30, free over $500', '$55, free over $700');
+          li.dataset.euDone = '1';
+        }
         if (!li.hidden && euHere && !li.dataset.euDone && /Standard/.test(li.textContent)) {
           li.innerHTML = li.innerHTML.replace('free over $250', 'free over $350'); li.dataset.euDone = '1';
         }
