@@ -115,7 +115,9 @@
   })();
   const journeyAttrs = () => {
     const j = journey, cut = (s) => String(s || '').slice(0, 250);
-    const days = Math.floor((Date.now() - j.first) / 864e5);
+    /* calendar days in the visitor's own time zone, so yesterday evening to this morning reads 1 */
+    const dayStart = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const days = Math.round((dayStart(Date.now()) - dayStart(j.first)) / 864e5);
     const ua = navigator.userAgent || '';
     const device = /iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Mobile' : 'Desktop';
     const a = [
@@ -164,15 +166,22 @@
   const SHIP_ZONES = {
     au:   { name: 'Australia',     std: { fee: 10, free: 150, days: '3\u20135' }, exp: { fee: 15, free: 200, days: '1\u20132' } },
     nz:   { name: 'New Zealand',   std: { fee: 15, free: 200, days: '3\u20135' }, exp: { fee: 30, free: 350, days: '1\u20132' } },
-    us:   { name: 'the United States', std: { fee: 32, free: 300, days: '5\u20138' }, exp: { fee: 50, free: 600, days: '3\u20135' } },
-    intl: { name: 'your country',  std: { fee: 15, free: 250, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } }
+    us:   { name: 'the United States', std: { fee: 50, free: 400, days: '5\u20138' }, exp: { fee: 70, free: 600, days: '3\u20135' } },
+    intl: { name: 'your country',  std: { fee: 15, free: 250, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } },
+    /* not a separate zone in the rate lists: EU visitors see the intl lines with this threshold */
+    eu:   { name: 'the European Union', std: { fee: 15, free: 350, days: '5\u20138' }, exp: { fee: 30, free: 500, days: '3\u20135' } }
   };
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
      full table, so we never quote a rate for somewhere we do not ship. */
   const SHIP_EU = ['AT','BE','BG','HR','CY','CZ','DE','DK','EE','FI','FR','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
   const SHIP_GLOBAL = ['US','GB','CA','NZ','SG','HK','JP','KR','TW','MY','TH','PH','ID','VN'].concat(SHIP_EU);
   /* countries we do not ship to right now (shown a note instead of rates) */
-  const SHIP_PAUSED = [];
+  /* Australia Post no longer offers receiver-pays duties to these countries, so the
+     sender would have to prepay VAT and duty. Paused 18 Dec 2026 until duties are
+     collected at checkout. To resume: empty this list and add the countries back
+     to the Shopify EU market. */
+  const SHIP_PAUSED = ['DE', 'ES'];
+  const PAUSED_NAMES = { DE: 'Germany', ES: 'Spain' };
   const isEU = (cc) => SHIP_EU.indexOf(String(cc || '').toUpperCase()) > -1;
 
   function shipZoneFor(cc) {
@@ -208,17 +217,22 @@
 
   function applyShipZone(zone, countryName) {
     if (zone === 'paused') {
+      document.querySelectorAll('.atc-note').forEach(function (p) {
+        if (p.textContent.indexOf('Free AUS shipping') > -1) p.style.display = 'none';
+      });
       const notes = document.querySelectorAll('.atc-note');
       const last = notes.length ? notes[notes.length - 1] : null;
       if (last && !document.querySelector('.atc-paused')) {
         const d = document.createElement('p');
         d.className = 'atc-note atc-paused';
-        d.textContent = 'We are not currently shipping to the European Union.';
+        d.textContent = 'We are not currently shipping to ' + (PAUSED_NAMES[visitorCC()] || 'your country') + '.';
         last.parentNode.insertBefore(d, last.nextSibling);
       }
       return;
     }
-    const z = SHIP_ZONES[zone];
+    /* the EU sits in the intl zone but has its own free shipping threshold */
+    const euHere = zone === 'intl' && isEU(visitorCC());
+    const z = euHere ? SHIP_ZONES.eu : SHIP_ZONES[zone];
     if (!z) return;
     /* outside AU, NZ and the US (where duties are paid at checkout) the customer
        may be charged import duties or VAT on delivery, so say so up front */
@@ -255,6 +269,9 @@
       if (!tagged.length) return;
       tagged.forEach(function (li) {
         li.hidden = li.dataset.zone !== zone;
+        if (!li.hidden && euHere && !li.dataset.euDone && /Standard/.test(li.textContent)) {
+          li.innerHTML = li.innerHTML.replace('free over $250', 'free over $350'); li.dataset.euDone = '1';
+        }
         if (!li.hidden && foreign && !li.dataset.fxDone) li.innerHTML = li.innerHTML.replace(/\$(\d+)/g, 'AUD $1');
       });
       const note = ul.parentNode.querySelector('.ship-zone-note');
@@ -494,7 +511,7 @@
     AU:'AU', NZ:'NZ', US:'US', GB:'GB'
   };
   /* EU visitors are priced in the Shopify EU market (resumed 16 Dec 2026) */
-  SHIP_EU.forEach(function (cc) { PRICE_MARKETS[cc] = cc; });
+  SHIP_EU.forEach(function (cc) { if (SHIP_PAUSED.indexOf(cc) === -1) PRICE_MARKETS[cc] = cc; });
 
   /* list prices in AUD, used only to derive the exchange rate Shopify is using */
   const AUD_BASE = {
