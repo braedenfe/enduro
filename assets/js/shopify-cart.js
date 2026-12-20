@@ -179,6 +179,16 @@
        sender-pays via Australia Post and Zonos. Rates include handling for Zonos fees. */
     de:   { name: 'Germany', std: { fee: 30, free: 450, days: '5\u20138' }, exp: { fee: 45, free: 650, days: '3\u20135' } }
   };
+  /* Christmas: free express upgrade for Australian orders (Express priced the same
+     as Standard) until EXPRESS_UPGRADE_UNTIL, Sydney time. The Shopify Australia
+     market Express rate is set to match and must be reverted to $15 / free over $200 after. */
+  const EXPRESS_UPGRADE_UNTIL = '2026-12-24';
+  const sydneyToday = (function () {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  })();
+  const expressUpgradeOn = sydneyToday <= EXPRESS_UPGRADE_UNTIL;
+  if (expressUpgradeOn) { SHIP_ZONES.au.exp.fee = 10; SHIP_ZONES.au.exp.free = 150; }
   /* countries in the Shopify GLOBAL zone. anything not listed falls back to the
      full table, so we never quote a rate for somewhere we do not ship. */
   const SHIP_EU = ['AT','BE','BG','HR','CY','CZ','DE','DK','EE','FI','FR','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
@@ -281,6 +291,10 @@
       if (!tagged.length) return;
       tagged.forEach(function (li) {
         li.hidden = li.dataset.zone !== zone;
+        if (!li.hidden && zone === 'au' && expressUpgradeOn && !li.dataset.euDone && /Express/.test(li.textContent)) {
+          li.innerHTML = li.innerHTML.replace('$15, free over $200', '$10, free over $150 (free upgrade until 24 December)');
+          li.dataset.euDone = '1';
+        }
         if (!li.hidden && deHere && !li.dataset.euDone) {
           li.innerHTML = li.innerHTML.replace('$15, free over $250', '$30, free over $450').replace('$30, free over $500', '$45, free over $650');
           li.dataset.euDone = '1';
@@ -2754,13 +2768,15 @@
       'Free AUS shipping over $150'];
     else if (today <= XMAS.express) msgs = [
       'Christmas delivery \u00b7 Express only, order by 21 December',
-      RETURNS,
-      'Free express shipping over $200'];
+      'Free express upgrade on all Australian orders until 24 December',
+      RETURNS];
     else if (today <= XMAS.late) msgs = [
       'Orders placed now may arrive after Christmas',
       today <= XMAS_EVE ? RETURNS : '30 day free returns',
       'Free AUS shipping over $150'];
     else return;
+    /* until 24 Dec the banner shows only the free express upgrade */
+    if (today <= '2026-12-24') msgs = ['Free express upgrade on all Australian orders until 24 December'];
     /* state cut-offs, each shown only until its date passes */
     if (today <= '2026-12-15') msgs.push('Western Australia \u00b7 Order by 15 December');
     if (today <= '2026-12-14') msgs.push('Northern Territory \u00b7 Order by 14 December');
