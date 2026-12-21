@@ -2355,7 +2355,7 @@
       { key:'merino-bandeau',      name:'Merino Bandeau',         fibre:'Merino',        price:'$80',  file:'product-merino-bandeau.html',      img:'assets/images/products/merino-bandeau/merino-bandeau-black-front-flat.jpg' },
       { key:'organic-tote',        name:'Organic Tote',           fibre:'Organic cotton',price:'$20',  file:'product-organic-tote.html',        img:'assets/images/products/organic-tote/organic-tote-front.jpg' },
 { key:'merino-long-run-sock',        name:'Merino Long Run Sock',           fibre:'95% merino',price:'$30',  file:'product-merino-long-run-sock.html',        img:'assets/images/products/merino-long-run-sock/merino-long-run-sock-natural-white-front-model.jpg' },
-      { key:'organic-cotton-dad-cap', name:'Organic Cotton Dad Cap', fibre:'Organic cotton',price:'$60',  file:'product-organic-cotton-dad-cap.html', img:'assets/images/products/organic-cotton-dad-cap/organic-cotton-dad-cap-black-front.jpg' }
+      { key:'organic-cotton-dad-cap', name:'Organic Cotton Dad Cap', fibre:'Organic cotton',price:'$65',  file:'product-organic-cotton-dad-cap.html', img:'assets/images/products/organic-cotton-dad-cap/organic-cotton-dad-cap-black-front.jpg' }
     ];
 
     const css2 = `
