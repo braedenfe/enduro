@@ -1531,6 +1531,29 @@ function applyCardImages() {
 /* main/alt/extras map onto the card's img.main, img.alt and img.extra elements in DOM order.
    Missing slots are hidden, so a colour with two photos still swipes and hovers correctly. */
 const CARD_COLOURS = {
+  /* navy merino lined shorts share the navy CottonLite photos: same outer shell */
+  'merino-short-mens': [
+    { name:'Black', hex:'#1C1C1A',
+      main:'assets/images/products/merino-short-mens/merino-short-mens-front-flat.jpg',
+      alt:'assets/images/products/merino-short-mens/merino-short-mens-front-model.jpg',
+      extras:['assets/images/products/merino-short-mens/merino-short-mens-back-flat.jpg',
+              'assets/images/products/merino-short-mens/merino-short-mens-back-model.jpg',
+              'assets/images/products/merino-short-mens/merino-short-mens-detail.jpg'] },
+    { name:'Navy', hex:'#1E2A44',
+      main:'assets/images/products/cotton-short-mens/cotton-short-mens-navy-front-flat.jpg',
+      alt:'assets/images/products/cotton-short-mens/cotton-short-mens-navy-back-flat.jpg',
+      extras:[] }
+  ],
+  'o-merino-short-mens': [
+    { name:'Black', hex:'#1C1C1A',
+      main:'assets/images/products/o-merino-short-mens/o-merino-short-mens-black-front-flat.jpg',
+      alt:'assets/images/products/o-merino-short-mens/o-merino-short-mens-black-back-flat.jpg',
+      extras:[] },
+    { name:'Navy', hex:'#1E2A44',
+      main:'assets/images/products/o-cotton-short-mens/o-cotton-short-mens-navy-front-flat.jpg',
+      alt:'assets/images/products/o-cotton-short-mens/o-cotton-short-mens-navy-back-flat.jpg',
+      extras:[] }
+  ],
   'cotton-short-mens': [
     { name:'Black', hex:'#1C1C1A',
       main:'assets/images/products/cotton-short-mens/cotton-short-mens-black-front-flat.jpg',
@@ -1685,8 +1708,6 @@ const SINGLE_COLOUR = {
   'merino-micro-short':     { name:'Black',         hex:'#1C1C1A' },
   'merino-bandeau':         { name:'Black',         hex:'#1C1C1A' },
   'cotton-long-run-tee':    { name:'Natural White', hex:'#F5F3EE' },
-  'merino-short-mens':      { name:'Black',         hex:'#1C1C1A' },
-  'o-merino-short-mens':    { name:'Black',         hex:'#1C1C1A' },
   'organic-cotton-dad-cap': { name:'Black',         hex:'#1C1C1A' },
   'merino-long-run-sock':   { name:'Natural White', hex:'#F2EFE6' },
   'organic-tote':           { name:'Natural',       hex:'#ECE6D8' }
@@ -2038,6 +2059,8 @@ function addToCart() {
 window.__ecProducts = products;
 
 const QA_COLOURS = {
+  'merino-short-mens':   [['Black','#1C1C1A'],['Navy','#1E2A44']],
+  'o-merino-short-mens': [['Black','#1C1C1A'],['Navy','#1E2A44']],
   'cotton-short-mens':   [['Black','#1C1C1A'],['Navy','#1E2A44']],
   'o-cotton-short-mens': [['Black','#1C1C1A'],['Navy','#1E2A44']],
   'wool-long-run-tee': [['Natural White','#F5F3EE'],['Black','#2C2C2A']],
@@ -2078,12 +2101,29 @@ function buildQuickPanel(card, key) {
   const addBtn = panel.querySelector('.pq-add');
   function selectedSize() { const b = panel.querySelector('[data-size].on'); return b ? b.dataset.size : null; }
   function selectedCol() { const b = panel.querySelector('[data-col].on'); return b ? b.dataset.col : null; }
+  let preNoteEl = null;
   function sync() {
     const ready = !!selectedSize();
     addBtn.classList.toggle('ready', ready);
     addBtn.textContent = ready
       ? (p.preorder ? 'Pre-order \u00b7 ' + p.price : 'Add \u00b7 ' + p.price)
       : 'Select a size';
+    if (preNoteEl) preNoteEl.hidden = true;
+    /* sizes that keep selling at zero show as a pre-order with their ship date */
+    if (ready && !p.preorder && typeof window.ecVariantState === 'function') {
+      const size = selectedSize(), col = selectedCol();
+      window.ecVariantState(key, size, col).then(function (r) {
+        if (!r || r.state !== 'preorder' || selectedSize() !== size || selectedCol() !== col) return;
+        addBtn.textContent = 'Pre-order \u00b7 ' + p.price;
+        if (!preNoteEl) {
+          preNoteEl = document.createElement('p');
+          preNoteEl.style.cssText = 'margin:8px 0 0;font-size:0.76rem;font-weight:300;opacity:0.7;text-align:center';
+          addBtn.insertAdjacentElement('afterend', preNoteEl);
+        }
+        preNoteEl.textContent = 'Pre-order. ' + r.note + '.';
+        preNoteEl.hidden = false;
+      });
+    }
   }
   panel.addEventListener('click', function (e) {
     e.preventDefault(); e.stopPropagation();
@@ -2349,7 +2389,7 @@ if (joinForm) {
   });
 }
 </script>
-<script src="assets/js/shopify-cart.js?v=20261222c"></script>
+<script src="assets/js/shopify-cart.js?v=20261222d"></script>
 
 <script>
 function toggleMenu(){
