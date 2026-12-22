@@ -58,7 +58,7 @@
      To change the offer, edit THRESHOLD or productKey only. */
   const GIFT = {
     enabled:       true,
-    threshold:     100,               // qualifying AUD subtotal (excludes shipping & the gift line)
+    threshold:     200,               // qualifying AUD subtotal (excludes shipping & the gift line)
     productKey:    'organic-tote',    // standard gift (BXGY discount zeroes it at checkout)
     bundleSafeKey: 'gift-with-purchase', // $0 product used when a bundle is in the cart (BXGY can't see bundles)
     displayValue:  20,                // struck-through value shown in the cart drawer
