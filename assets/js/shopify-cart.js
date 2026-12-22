@@ -791,6 +791,10 @@
         atc.insertAdjacentElement('afterend', note);
       }
       const sel = document.querySelector('.size-btn.active');
+      /* the stock line under the button follows the size too */
+      const stockT = Array.from(document.querySelectorAll('.atc-note .t')).find(t => /in stock|pre-order/i.test(t.dataset.label || t.textContent));
+      if (stockT && !stockT.dataset.label) stockT.dataset.label = stockT.innerHTML;
+      if (stockT) stockT.innerHTML = (sel && sel.classList.contains('pre-order')) ? 'Pre-order &middot; ' + preNote(PAGE.key) : stockT.dataset.label;
       if (sel && sel.classList.contains('pre-order')) {
         atc.innerHTML = atc.dataset.label.replace(/Add to cart/i, 'Pre-order');
         note.textContent = 'Size ' + sel.textContent.trim() + ' is on pre-order. ' + preNote(PAGE.key) + '. Paid today, shipped as soon as it lands.';
