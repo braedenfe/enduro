@@ -1894,6 +1894,17 @@
     navList.appendChild(li);
   }
 
+  /* ---------- size state for quick add: 'in', 'preorder' or 'soldout' ---------- */
+  window.ecVariantState = async function (key, size, colourName) {
+    try {
+      const list = await resolveVariants(key);
+      const sellable = list ? list.filter(x => !(x.priceNum === 0)) : list;
+      const v = sellable && (sellable.length === 1 ? sellable[0] : pickVariant(sellable, size, colourName || null));
+      if (!v) return null;
+      return { state: !v.available ? 'soldout' : (v.preorder ? 'preorder' : 'in'), note: preNote(key) };
+    } catch (e) { return null; }
+  };
+
   /* ---------- quick add from a product card (shop page) ---------- */
   window.ecQuickAdd = async function (key, size, colourName) {
     if (!PRODUCTS[key] || !/^\d+$/.test(PRODUCTS[key])) {
