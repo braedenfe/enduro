@@ -458,13 +458,27 @@
     'cotton-long-run-tee':    'In stock \u00b7 ships in 1\u20132 business days'
   };
   const SHIP_TIME_DEFAULT = 'Ships within 2 weeks';
+  /* ---------- pre-order sizes ----------
+     A size set to keep selling at zero in Shopify (inventory policy CONTINUE)
+     with no stock left shows as a pre-order. The note below is shown on the
+     size, under the add to cart button, on the cart line and at checkout. */
+  const PREORDER_ATTR = 'Pre-order';
+  const PREORDER_NOTE = {
+    'merino-short-mens':   'Expected to ship March 2027',
+    'o-merino-short-mens': 'Expected to ship March 2027'
+  };
+  const PREORDER_NOTE_DEFAULT = 'Ships as soon as stock arrives';
+  const preNote = (key) => PREORDER_NOTE[key] || PREORDER_NOTE_DEFAULT;
+  const preAttrs = (key, v) => (v && v.preorder) ? [{ key: PREORDER_ATTR, value: preNote(key) }] : null;
   window.EC_SHIP_TIME = SHIP_TIME;
   const keyOfProduct = (productGid) => {
     const id = String(productGid || '').split('/').pop();
     if (typeof BUNDLE !== 'undefined' && BUNDLE.productId === id) return 'merino-micro-short';
     return Object.keys(PRODUCTS).find(k => PRODUCTS[k] === id) || null;
   };
-  const shipLine = (productGid) => {
+  const shipLine = (productGid, node) => {
+    const pre = node && node.attributes && node.attributes.find(a => a.key === PREORDER_ATTR);
+    if (pre) return '<div class="ship">Pre-order \u00b7 ' + pre.value + '</div>';
     const k = keyOfProduct(productGid);
     return '<div class="ship">' + ((k && SHIP_TIME[k]) || SHIP_TIME_DEFAULT) + '</div>';
   };
@@ -708,7 +722,7 @@
      so the first add does not wait on a lookup */
   const shapeVariants = (edges) => edges.map(({ node }) => {
     const opt = (n) => { const o = node.selectedOptions.find(x => x.name.toLowerCase() === n); return o ? o.value.toLowerCase() : null; };
-    return { id: node.id, available: node.availableForSale, priceNum: parseFloat(node.price.amount), size: opt('size'), color: opt('color') };
+    return { id: node.id, available: node.availableForSale, preorder: !!(node.availableForSale && node.currentlyNotInStock), priceNum: parseFloat(node.price.amount), size: opt('size'), color: opt('color') };
   });
   let prefetching = null;
   function prefetchVariants() {
@@ -717,7 +731,7 @@
     if (!keys.length) return Promise.resolve();
     prefetching = gql(
       `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Product { id variants(first:100){ edges{ node{
-        id availableForSale price { amount } selectedOptions{ name value } } } } } } }`,
+        id availableForSale currentlyNotInStock price { amount } selectedOptions{ name value } } } } } } }`,
       { ids: keys.map(k => gid(PRODUCTS[k])) })
       .then(d => { (d.nodes || []).forEach((n, i) => { if (n && n.variants) variantCache[keys[i]] = shapeVariants(n.variants.edges); }); })
       .catch(() => {});
@@ -742,6 +756,13 @@
       let open = 0;
       btns.forEach(btn => {
         const v = pickVariant(list, btn.textContent.trim(), colour);
+        btn.classList.remove('pre-order');
+        if (v && v.available && v.preorder) {
+          btn.classList.remove('sold-out'); btn.removeAttribute('aria-disabled');
+          btn.classList.add('pre-order'); btn.title = 'Pre-order \u00b7 ' + preNote(PAGE.key);
+          btn.setAttribute('aria-label', btn.textContent.trim() + ', pre-order. ' + preNote(PAGE.key));
+          open++; return;
+        }
         if (v && !v.available) {
           btn.classList.add('sold-out'); btn.classList.remove('active');
           btn.setAttribute('aria-label', btn.textContent.trim() + ', sold out. Tap to be notified when it is back'); btn.title = 'Sold out';
@@ -756,7 +777,35 @@
       if (!atc.dataset.label) atc.dataset.label = atc.innerHTML;
       if (btns.length && !open) { atc.textContent = 'Sold out'; atc.disabled = true; }
       else if (atc.textContent === 'Sold out') { atc.innerHTML = atc.dataset.label; atc.disabled = false; }
+      preLabel();
     };
+    /* the add to cart button and a short note follow the chosen size */
+    const preLabel = () => {
+      const atc = document.querySelector('.atc');
+      if (!atc || atc.disabled) return;
+      if (!atc.dataset.label) atc.dataset.label = atc.innerHTML;
+      let note = document.getElementById('pre-note');
+      if (!note) {
+        note = document.createElement('p'); note.id = 'pre-note'; note.hidden = true;
+        note.style.cssText = 'margin:10px 0 0;font-size:0.8rem;font-weight:300;color:rgba(14,21,18,0.65);text-align:center';
+        atc.insertAdjacentElement('afterend', note);
+      }
+      const sel = document.querySelector('.size-btn.active');
+      if (sel && sel.classList.contains('pre-order')) {
+        atc.innerHTML = atc.dataset.label.replace(/Add to cart/i, 'Pre-order');
+        note.textContent = 'Size ' + sel.textContent.trim() + ' is on pre-order. ' + preNote(PAGE.key) + '. Paid today, shipped as soon as it lands.';
+        note.hidden = false;
+      } else {
+        if (/Pre-order/.test(atc.innerHTML)) atc.innerHTML = atc.dataset.label;
+        note.hidden = true;
+      }
+    };
+    document.addEventListener('click', (e) => { if (e.target.closest('.size-btn')) setTimeout(preLabel, 0); });
+    if (!document.getElementById('pre-order-css')) {
+      const st = document.createElement('style'); st.id = 'pre-order-css';
+      st.textContent = '.size-btn.pre-order{border-style:dashed}.size-btn.pre-order::after{content:"Pre-order";display:block;font-size:0.55rem;letter-spacing:0.12em;text-transform:uppercase;opacity:0.7;margin-top:2px}';
+      document.head.appendChild(st);
+    }
     resolveVariants(PAGE.key).then(list => {
       if (!list) return;
       apply(list);
@@ -915,7 +964,7 @@
     if (!id || !/^\d+$/.test(id)) return null;
     const d = await gql(
       `query($id:ID!){ product(id:$id){ title variants(first:100){ edges{ node{
-        id availableForSale price { amount } selectedOptions{ name value } } } } } }`,
+        id availableForSale currentlyNotInStock price { amount } selectedOptions{ name value } } } } } }`,
       { id: gid(id) });
     if (!d.product) { console.warn('[enduro-cart] product not found / not published to Headless:', key); return null; }
     const list = d.product.variants.edges.map(({ node }) => {
@@ -925,7 +974,7 @@
         const o = node.selectedOptions.find(x => words.some(w => x.name.toLowerCase().indexOf(w) > -1));
         return o ? o.value.toLowerCase() : null;
       };
-      return { id: node.id, available: node.availableForSale, priceNum: parseFloat(node.price.amount), size: opt('size'), color: opt('color') };
+      return { id: node.id, available: node.availableForSale, preorder: !!(node.availableForSale && node.currentlyNotInStock), priceNum: parseFloat(node.price.amount), size: opt('size'), color: opt('color') };
     });
     variantCache[key] = list;
     return list;
@@ -983,7 +1032,8 @@
     `mutation($cartId:ID!,$codes:[String!]!,$cc:CountryCode!) @inContext(country:$cc){cartDiscountCodesUpdate(cartId:$cartId,discountCodes:$codes){cart{${CART}} userErrors{message}}}`,
     { cartId, codes, cc: BUYER_CC }).then(d => d.cartDiscountCodesUpdate.cart);
 
-  async function addToCartFlow(variantId) {
+  async function addToCartFlow(variantId, attrs) {
+    const newLine = attrs ? { merchandiseId: variantId, quantity: 1, attributes: attrs } : { merchandiseId: variantId, quantity: 1 };
     const cartId = localStorage.getItem(CART_KEY);
     let cart;
     if (cartId) {
@@ -997,12 +1047,12 @@
           if (existingLine) {
             cart = await updateLine(cartId, existingLine.node.id, existingLine.node.quantity + 1);
           } else {
-            cart = await addLine(cartId, { merchandiseId: variantId, quantity: 1 });
+            cart = await addLine(cartId, newLine);
           }
         }
       } catch (e) { cart = null; }
     }
-    if (!cart) { cart = await createCart({ merchandiseId: variantId, quantity: 1 }); }
+    if (!cart) { cart = await createCart(newLine); }
     localStorage.setItem(CART_KEY, cart.id);
     return cart;
   }
@@ -1618,7 +1668,7 @@
       const sub = node.cost ? parseFloat(node.cost.subtotalAmount.amount) : v.price.amount * node.quantity;
       const tot = hasFreeSock ? sub : (node.cost ? parseFloat(node.cost.totalAmount.amount) : sub);
       const price = tot < sub ? '<s>' + money(sub, cur) + '</s>' + money(tot, cur) : money(sub, cur);
-      return row(`<div class="t">${v.product.title}</div><div class="s">${v.title}</div>${shipLine(v.product.id)}` +
+      return row(`<div class="t">${v.product.title}</div><div class="s">${v.title}</div>${shipLine(v.product.id, node)}` +
           (tot < sub ? '<span class="dtag">Discount applied</span>' : ''),
         `<div class="p">${price}</div>
         <div class="ec-qty">
@@ -1857,7 +1907,7 @@
         ? sellable[0]
         : (sellable && pickVariant(sellable, size, colourName || null));
       if (!v) { if (window.showToast) showToast('That option isn\u2019t available'); return false; }
-      const cart = await addToCartFlow(v.id);
+      const cart = await addToCartFlow(v.id, preAttrs(key, v));
       render(cart);
       addedNotice();
       refresh(cart).catch(() => {});
@@ -1925,7 +1975,7 @@
       const sellable = list ? list.filter(x => !(x.priceNum === 0)) : list; // $0 variants are gift-only
       const v = (sellable && sellable.length === 1) ? sellable[0] : (sellable && pickVariant(sellable, size, colorName));
       if (!v) { if (window.showToast) showToast('That option isn\u2019t available'); return; }
-      const cart = await addToCartFlow(v.id);
+      const cart = await addToCartFlow(v.id, preAttrs(key, v));
       render(cart);
       addedNotice();
       if (btn) btn.dataset.ok = '1';
@@ -2345,8 +2395,8 @@
       { key:'cotton-long-run-tee', name:'FTLR CottonLite\u2122 Tee',          fibre:'100% cotton',   price:'$100', file:'product-cotton-long-run-tee.html', img:'assets/images/products/cotton-long-run-tee/cotton-long-run-tee-white-front-flat.jpg' },
       { key:'o-tee',               name:'MerinoLite\u2122 \u00d8 Tee',                  fibre:'Merino',        price:'$120', file:'product-o-tee.html',               img:'assets/images/products/o-tee/o-tee-white-front-flat.jpg' },
       { key:'enduro-tee',          name:'MerinoLite\u2122 Enduro Tee',             fibre:'Merino',        price:'$120', file:'product-enduro-tee.html',          img:'assets/images/products/enduro-tee/enduro-tee-white-front-flat.jpg' },
-      { key:'merino-short-mens',   name:'FTLR Merino Lined Short 5\u2033', fibre:'Merino', price:'$150', file:'product-merino-short-mens.html',   img:'assets/images/products/merino-short-mens/merino-short-mens-front-flat.jpg' },
-{ key:'o-merino-short-mens',   name:'\u00d8 Merino Lined Short 5\u2033', fibre:'Merino', price:'$150', file:'product-o-merino-short-mens.html',   img:'assets/images/products/o-merino-short-mens/o-merino-short-mens-black-front-flat.jpg' },
+      { key:'merino-short-mens',   name:'FTLR Merino Lined Short 5\u2033', fibre:'Merino', price:'$160', file:'product-merino-short-mens.html',   img:'assets/images/products/merino-short-mens/merino-short-mens-front-flat.jpg' },
+{ key:'o-merino-short-mens',   name:'\u00d8 Merino Lined Short 5\u2033', fibre:'Merino', price:'$160', file:'product-o-merino-short-mens.html',   img:'assets/images/products/o-merino-short-mens/o-merino-short-mens-black-front-flat.jpg' },
       /* HIDDEN-AT-LAUNCH */ //{ key:'merino-short-womens', name:'Merino Long Run Short 3\u2033', fibre:'Merino', price:'$150', file:'product-merino-short-womens.html', img:'assets/images/products/merino-short-womens/merino-short-womens-front-flat.jpg' },
       { key:'cotton-short-mens',   name:'FTLR CottonLite\u2122 Short 5\u2033', fibre:'Organic cotton',price:'$110',file:'product-cotton-short-mens.html',   img:'assets/images/products/cotton-short-mens/cotton-short-mens-black-front-flat.jpg' },
       { key:'o-cotton-short-mens', name:'\u00d8 CottonLite\u2122 Short 5\u2033', fibre:'Organic cotton',price:'$110',file:'product-o-cotton-short-mens.html', img:'assets/images/products/o-cotton-short-mens/o-cotton-short-mens-black-front-flat.jpg' },
