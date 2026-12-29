@@ -179,10 +179,10 @@
        sender-pays via Australia Post and Zonos. Rates include handling for Zonos fees. */
     de:   { name: 'Germany', std: { fee: 30, free: 450, days: '5\u20138' }, exp: { fee: 45, free: 650, days: '3\u20135' } }
   };
-  /* Christmas: free express upgrade for Australian orders (Express priced the same
+  /* New year: free express upgrade for Australian orders (Express priced the same
      as Standard) until EXPRESS_UPGRADE_UNTIL, Sydney time. The Shopify Australia
      market Express rate is set to match and must be reverted to $15 / free over $200 after. */
-  const EXPRESS_UPGRADE_UNTIL = '2026-12-24';
+  const EXPRESS_UPGRADE_UNTIL = '2027-01-10';
   const sydneyToday = (function () {
     try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -2820,6 +2820,7 @@
     const path = location.pathname;
     if (!/\/pages\/product-|\/shop(\.html)?\/?$/.test(path)) return;
     const XMAS = { standard: '2026-12-17', express: '2026-12-21', late: '2026-12-26' };
+    const NEW_YEAR_UNTIL = '2027-01-10';   /* new year free express upgrade banner, 27 Dec to 10 Jan */
     let today;
     try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
     catch (e) { today = new Date().toISOString().slice(0, 10); }
@@ -2839,6 +2840,8 @@
       'Orders placed now may arrive after Christmas',
       today <= XMAS_EVE ? RETURNS : '30 day free returns',
       'Free AUS shipping over $150'];
+    else if (today <= NEW_YEAR_UNTIL) msgs = [
+      'New year, new me \u00b7 Free express upgrade on all Australian orders until 10 January'];
     else return;
     /* until 24 Dec the banner shows only the free express upgrade */
     if (today <= '2026-12-24') msgs = ['Free express upgrade on all Australian orders until 24 December'];
